@@ -6,6 +6,12 @@ Type meeting notes in plain words. Who does what, by when, and what was decided 
 
 **[Open it](https://meeting-suite-three.vercel.app)**
 
+![Notes in the middle, with the actions and decisions found in them on the right](screenshot.png)
+
+## How to use it
+
+Create a meeting and type. These are the only things to know:
+
 ```
 Decision: book the big hall
 @Asha call the hall and pay the deposit by tomorrow
@@ -13,13 +19,18 @@ Decision: book the big hall
 todo: post in the student group by next week
 ```
 
-"Everything to do" collects the open actions from all meetings, grouped by person. Notes are saved in your browser and are not sent anywhere, so save a backup file if they matter.
+Tick an action when it is done, or tick it off in the text with `[x]`. **Copy summary** gives you decisions and actions to paste into an email. **Everything to do** collects the open actions from all meetings, grouped by person. Notes are saved in your browser and are not sent anywhere, so save a backup file if they matter.
 
 ## How it works
 
 The notes are the only copy of the data. `notes.js` reads each line with a small set of rules (no AI model), and ticking an action edits its line in the notes. Dates are read from the day of the meeting, so "by Friday" does not change meaning later. A date that does not exist, such as 31 February, is left in the text.
 
 ## Run it
+
+```
+git clone https://github.com/Sushan-Adhikari/Meeting-Suite.git
+cd Meeting-Suite
+```
 
 There is nothing to install or build. You need Node 20 or later for the tests and any static server for the page.
 
