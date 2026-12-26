@@ -32,10 +32,14 @@ export function readDate(words, from) {
   return iso(base + ((target - new Date(base).getUTCDay() + 7) % 7 || 7) * DAY);
 }
 
-const LINE = /^(\s*(?:[-*•]\s+)?)(?:\[([ xX]?)\]\s*)?(.*)$/;
+// "[x 2026-12-27]" also keeps the day an action was ticked
+const LINE = /^(\s*(?:[-*•]\s+)?)(?:\[([ xX]?)(?:\s+(\d{4}-\d{2}-\d{2}))?\]\s*)?(.*)$/;
+const TAG = /(?<=^|[\s(,])#([\p{L}][\p{L}\p{M}\p{N}_-]*)/gu;
+const POINTS = /\s*(?:\((\d{1,3}) ?(?:pts?|points?)\)|(?<=^|\s)(\d{1,3}) ?(?:pts?|points?)(?![\w-]))/i;
+const PRIORITY = /(?<=^|\s)!(high|medium|low)(?![\w-])/i;
 
 export function readLine(line, date) {
-  const [, , box, rest] = line.match(LINE);
+  const [, , box, ticked, rest] = line.match(LINE);
   const decision = rest.match(/^(?:decision|decided|agreed)\s*:\s*(.+)/i);
   if (decision) return { kind: 'decision', text: decision[1].trim() };
   const keyword = rest.match(/^(?:todo|to do|action)\s*:\s*/i);
@@ -44,9 +48,12 @@ export function readLine(line, date) {
   let text = keyword ? rest.slice(keyword[0].length) : rest;
   const found = text.match(DUE), due = found ? readDate(found[1], date) : null;
   if (due) text = text.replace(found[0], '');
+  const points = text.match(POINTS), priority = text.match(PRIORITY)?.[1].toLowerCase() ?? null, tags = [...text.matchAll(TAG)].map(m => m[1]);
+  text = text.replace(POINTS, '').replace(PRIORITY, '').replace(TAG, '');
   text = text.replace(/(?<=^|[\s(,])@[\p{L}][\p{L}\p{M}\p{N}_-]*/gu, '').replace(/^[\s,:]+(?:and\s+)?/, '').replace(/\s+/g, ' ').replace(/\s+([.,])/g, '$1').trim();
   if (!text) return null;
-  return { kind: 'action', text: text[0].toUpperCase() + text.slice(1), owners, due, done: /x/i.test(box ?? '') };
+  const done = /x/i.test(box ?? '');
+  return { kind: 'action', text: text[0].toUpperCase() + text.slice(1), owners, due, done, doneOn: (done && ticked) || null, points: points ? +(points[1] ?? points[2]) : 0, priority, tags };
 }
 
 export function readNotes(meeting) {
@@ -59,28 +66,52 @@ export function readNotes(meeting) {
   return { actions, decisions };
 }
 
-/** Ticks or unticks one line, changing nothing else in the notes. */
-export function toggle(notes, index) {
-  const lines = notes.split('\n'), [, start, box, rest] = lines[index].match(LINE);
-  lines[index] = `${start}[${/x/i.test(box ?? '') ? ' ' : 'x'}] ${rest}`;
+/** Ticks or unticks one line, changing nothing else in the notes. A tick also notes the day. */
+export function toggle(notes, index, day) {
+  const lines = notes.split('\n'), [, start, box, , rest] = lines[index].match(LINE);
+  lines[index] = `${start}[${/x/i.test(box ?? '') ? ' ' : day ? `x ${day}` : 'x'}] ${rest}`;
   return lines.join('\n');
+}
+
+/** How much is left on each day, and how much of the work each person and tag has done. Counts points if there are any, otherwise actions. */
+export function progress(meetings, today) {
+  const all = meetings.flatMap(m => readNotes(m).actions.map(a => ({ ...a, from: m.date })));
+  const unit = all.some(a => a.points) ? 'points' : 'actions', size = a => (unit === 'points' ? a.points : 1);
+  const sum = list => list.reduce((n, a) => n + size(a), 0);
+  const group = names => {
+    const groups = new Map();
+    for (const a of all) for (const name of names(a)) groups.set(name, [...(groups.get(name) ?? []), a]);
+    return [...groups].map(([name, list]) => ({ name, total: sum(list), done: sum(list.filter(a => a.done)) })).filter(g => g.total).sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  };
+  // Work arrives on the day of its meeting. A tick without a day counts from then too.
+  const end = a => (a.doneOn && a.doneOn > a.from ? a.doneOn : a.from), days = [];
+  const dated = all.filter(a => a.from), first = dated.map(a => a.from).sort()[0];
+  if (first) {
+    const last = [today, ...dated.map(a => a.from), ...dated.filter(a => a.done).map(end)].sort().at(-1);
+    for (let t = Date.parse(first); t <= Date.parse(last); t += DAY) {
+      const d = iso(t);
+      days.push({ day: d, left: sum(dated.filter(a => a.from <= d && !(a.done && end(a) <= d))) });
+    }
+  }
+  return { unit, total: sum(all), done: sum(all.filter(a => a.done)), unsized: unit === 'points' ? all.filter(a => !a.points).length : 0, days, people: group(a => a.owners), tags: group(a => a.tags) };
 }
 
 export function summary(meeting) {
   const { actions, decisions } = readNotes(meeting), out = [`# ${meeting.title || 'Meeting'}`, '', [meeting.date, meeting.people].filter(Boolean).join(', ')];
   if (decisions.length) out.push('', '## Decisions', '', ...decisions.map(d => `- ${d.text}`));
-  if (actions.length) out.push('', '## Actions', '', ...actions.map(a => `- [${a.done ? 'x' : ' '}] ${a.owners.length ? `**${a.owners.join(', ')}:** ` : ''}${a.text}${a.due ? ` (by ${a.due})` : ''}`));
+  if (actions.length) out.push('', '## Actions', '', ...actions.map(a => `- [${a.done ? 'x' : ' '}] ${a.owners.length ? `**${a.owners.join(', ')}:** ` : ''}${a.text}${[a.due && `by ${a.due}`, a.points && `${a.points} points`, a.priority && `${a.priority} priority`].filter(Boolean).map((x, i) => (i ? `, ${x}` : ` (${x}`)).join('')}${a.due || a.points || a.priority ? ')' : ''}`));
   if (meeting.notes.trim()) out.push('', '## Notes', '', meeting.notes.trim());
   return out.join('\n') + '\n';
 }
 
 /** Reads a file saved by the 2025 version of the app. */
 export function fromLegacy(old) {
+  const tag = t => (t ?? '').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^[-\d]+|-+$/g, '');
   const notes = (old.sections ?? []).map(s => [
     s.title, s.notes,
     ...(s.items ?? []).map(i => {
       const who = (i.assignee ?? '').trim().split(/\s+/)[0].replace(/[^\p{L}\p{M}\p{N}_-]/gu, '');
-      return `[${i.checked ? 'x' : ' '}] ${who ? `@${who} ` : ''}${i.text}${i.dueDate ? ` by ${i.dueDate}` : ''}${i.notes ? `\n  ${i.notes.replace(/\n/g, '\n  ')}` : ''}`;
+      return `[${i.checked ? 'x' : ' '}] ${who ? `@${who} ` : ''}${i.text}${[...new Set([i.epic, ...(i.tags ?? [])].map(tag))].filter(Boolean).map(t => ` #${t}`).join('')}${i.storyPoints && !POINTS.test(i.text) ? ` ${i.storyPoints}pt` : ''}${/^(high|medium|low)$/.test(i.priority) ? ` !${i.priority}` : ''}${i.dueDate ? ` by ${i.dueDate}` : ''}${i.notes ? `\n  ${i.notes.replace(/\n/g, '\n  ')}` : ''}`;
     }),
   ].filter(Boolean).join('\n')).join('\n\n');
   return { title: old.meetingTitle ?? '', date: old.meetingDate || iso(Date.now()), people: old.meetingAttendees ?? '', notes };

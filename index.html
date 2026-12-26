@@ -13,12 +13,13 @@
 <body>
 <header>
   <p class="brand"><img src="logo.svg" alt="" width="32" height="32"> Meeting Suite</p>
-  <nav><button id="showMeeting" aria-pressed="true">Meetings</button><button id="showOpen" aria-pressed="false">Everything to do</button></nav>
+  <nav><button id="showMeeting" aria-pressed="true">Meetings</button><button id="showOpen" aria-pressed="false">Everything to do</button><button id="showProgress" aria-pressed="false">Progress</button></nav>
 </header>
 <div id="meetingView" class="layout">
   <aside>
     <label for="template">New meeting</label>
-    <div class="row"><select id="template"><option value="blank">Empty</option><option value="standup">Stand-up</option><option value="planning">Planning</option><option value="retro">Retrospective</option></select><button id="add" class="main">Create</button></div>
+    <div class="row"><select id="template"><option value="blank">Empty</option><option value="standup">Stand-up</option><option value="planning">Planning</option><option value="retro">Retrospective</option><option value="requirements">Requirements</option><option value="ideas">Collecting ideas</option></select><button id="add" class="main">Create</button></div>
+    <input id="search" type="search" aria-label="Search all meetings" placeholder="Search all meetings">
     <ul id="list" aria-label="Your meetings"></ul>
     <div class="files"><button id="save">Save a backup</button><button id="open">Open a file</button><input id="file" type="file" accept=".json" hidden></div>
   </aside>
@@ -26,6 +27,7 @@
     <h1><input id="title" aria-label="Meeting title" placeholder="Meeting title"></h1>
     <div class="facts"><label>Date <input id="date" type="date"></label><label class="grow">People <input id="people" placeholder="Who is here?"></label></div>
     <label for="notes" class="hint">Write as you would on paper. <b>@Name</b> makes an action, <b>by Friday</b> sets its date, and <b>Decision:</b> records a decision.</label>
+    <details><summary>More you can write</summary><p><b>#poster</b> groups actions, <b>5pt</b> says how big one is, and <b>!high</b> or <b>!low</b> says how urgent. <b>[ ]</b> makes an action without a person. All of them are counted under Progress.</p></details>
     <textarea id="notes" spellcheck="true"></textarea>
     <div class="files"><button id="copy">Copy summary</button><button id="print">Print or save as PDF</button><button id="remove">Delete meeting</button></div>
   </main>
@@ -35,6 +37,13 @@
   </section>
 </div>
 <main id="openView" class="open" hidden><h1>Everything to do</h1><div id="open-actions"></div></main>
+<main id="progressView" class="open" hidden>
+  <h1>Progress</h1>
+  <label class="scope">For <select id="scope"></select></label>
+  <p id="sofar"></p>
+  <figure id="burndown" hidden><figcaption id="burnTitle"></figcaption><div id="burnChart"></div></figure>
+  <div class="halves"><section id="byPeople"></section><section id="byTags"></section></div>
+</main>
 <p id="toast" role="status" hidden></p>
 <footer>Your notes stay in this browser. <a href="https://github.com/Sushan-Adhikari/Meeting-Suite">Code</a> by <a href="https://www.sushanadhikari.com.np/">Sushan Adhikari</a></footer>
 <script type="module" src="app.js"></script>

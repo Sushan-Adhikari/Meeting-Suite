@@ -19,11 +19,22 @@ Decision: book the big hall
 todo: post in the student group by next week
 ```
 
-Tick an action when it is done, or tick it off in the text with `[x]`. **Copy summary** gives you decisions and actions to paste into an email. **Everything to do** collects the open actions from all meetings, grouped by person. Notes are saved in your browser and are not sent anywhere, so save a backup file if they matter.
+There is more if you need it, for example for a sprint:
+
+```
+@Asha log in and out #login 3pt !high
+[ ] live updates #dashboard 5pt !low
+```
+
+`#login` groups actions, `3pt` says how big one is, `!high` or `!low` says how urgent, and `[ ]` makes an action without a person.
+
+Tick an action when it is done, or tick it off in the text with `[x]`. **Copy summary** gives you decisions and actions to paste into an email. **Everything to do** collects the open actions from all meetings, grouped by person. **Progress** shows how much was left on each day, and how much each person and tag has done. The search box looks through all meetings. Notes are saved in your browser and are not sent anywhere, so save a backup file if they matter.
+
+![Points left on each day of a sprint, and what each person and tag has done](progress.png)
 
 ## How it works
 
-The notes are the only copy of the data. `notes.js` reads each line with a small set of rules (no AI model), and ticking an action edits its line in the notes. Dates are read from the day of the meeting, so "by Friday" does not change meaning later. A date that does not exist, such as 31 February, is left in the text.
+The notes are the only copy of the data. `notes.js` reads each line with a small set of rules (no AI model), and ticking an action edits its line in the notes, for example to `[x 2026-12-27]`. The burndown chart is drawn from those days. Dates are read from the day of the meeting, so "by Friday" does not change meaning later. A date that does not exist, such as 31 February, is left in the text.
 
 ## Run it
 
@@ -49,4 +60,4 @@ GitHub Actions runs the tests on every push.
 
 ## History
 
-The first version, from 2025, is in `legacy/`. It was a single page with forms for sections, story points and charts. It saved the page's HTML without the ticks and typed text, so much of a meeting was lost on reload. Its JSON exports still open here, but story points, tags and priorities are not carried over.
+The first version, from 2025, is in `legacy/`. It was a single page with forms for sections, story points and charts. It saved the page's HTML without the ticks and typed text, so much of a meeting was lost on reload. Its “burndown” chart compared sections instead of days. Its JSON exports still open here, with their points, tags and priorities.
