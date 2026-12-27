@@ -1,5 +1,6 @@
 import { burndown, share } from './charts.js';
-import { fromLegacy, progress, readNotes, summary, toggle } from './notes.js';
+import { startHow } from './how.js';
+import { calendar, forecast, fromLegacy, progress, readNotes, summary, toggle } from './notes.js';
 
 const $ = id => document.getElementById(id), KEY = 'meetingSuite.v2';
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -85,6 +86,7 @@ function renderList() {
 const URGENT = { high: 0, medium: 1, low: 2 };
 function renderOpen() {
   const people = new Map();
+  $('calendar').hidden = !state.meetings.some(m => readNotes(m).actions.some(a => a.due && !a.done));
   for (const m of state.meetings) for (const a of readNotes(m).actions) if (!a.done) for (const who of a.owners.length ? a.owners : ['Nobody yet']) people.set(who, [...(people.get(who) ?? []), [m, a]]);
   $('open-actions').replaceChildren(...(people.size ? [...people].sort(([a], [b]) => (a === 'Nobody yet') - (b === 'Nobody yet') || a.localeCompare(b)).flatMap(([who, rows]) => [
     el('h2', { textContent: who }), el('ul', {}, ...rows.sort(([, a], [, b]) => (a.due ?? '9').localeCompare(b.due ?? '9') || URGENT[a.priority ?? 'medium'] - URGENT[b.priority ?? 'medium']).map(([m, a]) => actionRow(m, a, true))),
@@ -97,6 +99,8 @@ function renderProgress() {
   $('scope').value = scope;
   const p = progress(state.meetings.filter(m => scope === 'all' || m.id === scope), today());
   $('sofar').textContent = p.total ? `${p.done} of ${p.total} ${p.unit} done.${p.unsized ? ` ${p.unsized} ${p.unsized === 1 ? 'action has' : 'actions have'} no points and ${p.unsized === 1 ? 'is' : 'are'} not counted.` : ''}` : 'There are no actions here yet.';
+  const f = forecast(p, p.done);
+  $('pace').textContent = f ? `So far that is ${+f.pace.toFixed(1)} ${p.unit} a day. At this pace the rest takes ${f.more} more ${f.more === 1 ? 'day' : 'days'}, until ${nice(f.day)}.` : '';
   $('burndown').hidden = p.days.length < 2 || !p.total;
   $('burnTitle').textContent = `${p.unit === 'points' ? 'Points' : 'Actions'} left on each day`;
   if (!$('burndown').hidden) $('burnChart').replaceChildren(burndown(p.days, p.unit, nice));
@@ -111,11 +115,15 @@ function render() {
 
 for (const f of ['title', 'date', 'people', 'notes']) $(f).addEventListener('input', () => { current()[f] = $(f).value; store(); renderList(); renderFound(); renderOpen(); renderProgress(); });
 function view(name) {
-  for (const [v, button] of [['meetingView', 'showMeeting'], ['openView', 'showOpen'], ['progressView', 'showProgress']]) { $(v).hidden = v !== name; $(button).setAttribute('aria-pressed', v === name); }
+  for (const [v, button] of [['meetingView', 'showMeeting'], ['openView', 'showOpen'], ['progressView', 'showProgress'], ['howView', 'showHow']]) { $(v).hidden = v !== name; $(button).setAttribute('aria-pressed', v === name); }
 }
 $('showMeeting').onclick = () => view('meetingView');
 $('showOpen').onclick = () => view('openView');
 $('showProgress').onclick = () => view('progressView');
+$('showHow').onclick = () => view('howView');
+const fromAddress = () => { if (location.hash === '#how') view('howView'); };
+addEventListener('hashchange', fromAddress);
+$('calendar').onclick = () => download(calendar(state.meetings, new Date().toISOString().replace(/[-:]|\.\d+/g, '')), 'text/calendar', 'meeting-dates.ics');
 $('search').oninput = renderList;
 $('scope').onchange = () => { scope = $('scope').value; renderProgress(); };
 $('add').onclick = () => { const m = make(TEMPLATES[$('template').value]); state.meetings.push(m); state.current = m.id; store(); render(); $(m.title ? 'notes' : 'title').focus(); };
@@ -128,7 +136,8 @@ $('remove').onclick = () => {
 };
 $('copy').onclick = async () => { try { await navigator.clipboard.writeText(summary(current())); say('Summary copied.'); } catch { say('The browser blocked copying. Use “Print or save as PDF”.'); } };
 $('print').onclick = () => { $('notes').style.height = `${$('notes').scrollHeight}px`; print(); $('notes').style.height = ''; };
-$('save').onclick = () => { const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(state, null, 1)], { type: 'application/json' })), download: `meetings-${today()}.json` }); a.click(); URL.revokeObjectURL(a.href); };
+function download(text, type, name) { const a = el('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); URL.revokeObjectURL(a.href); }
+$('save').onclick = () => download(JSON.stringify(state, null, 1), 'application/json', `meetings-${today()}.json`);
 $('open').onclick = () => $('file').click();
 $('file').onchange = async () => {
   try {
@@ -141,5 +150,5 @@ $('file').onchange = async () => {
   } catch { say('That file is not a Meeting Suite backup.'); }
   $('file').value = '';
 };
-render();
+render(); startHow($, { today, nice }); fromAddress();
 addEventListener('resize', renderProgress);

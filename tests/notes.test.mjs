@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromLegacy, progress, readDate, readLine, readNotes, summary, toggle } from '../notes.js';
+import { calendar, forecast, fromLegacy, pieces, progress, readDate, readLine, readNotes, summary, toggle } from '../notes.js';
 
 const plain = { doneOn: null, points: 0, priority: null, tags: [] };
 const MEETING = '2026-12-23'; // a Wednesday
@@ -69,4 +69,30 @@ test('the burndown counts work from its meeting until the day it was ticked', ()
   assert.deepEqual(p.tags, [{ name: 'x', total: 7, done: 5 }]);
   assert.equal(progress([{ date: '2026-12-01', notes: '[ ] a' }], '2026-12-01').unit, 'actions');
   assert.deepEqual(progress([], '2026-12-01').days, []);
+});
+
+test('the pieces of a line are the whole line, and each one has its rule', () => {
+  const kinds = line => pieces(line, MEETING).filter(p => p.kind !== 'plain').map(p => `${p.kind}=${p.text}`);
+  assert.deepEqual(kinds('@Asha call the hall by Friday #event 3pt !high'), ['owner=@Asha', 'due=by Friday', 'tag=#event', 'points=3pt', 'priority=!high']);
+  assert.deepEqual(kinds('- [x 2026-12-27] @Asha and @Bibek call (5 points)'), ['box=[x 2026-12-27]', 'owner=@Asha', 'owner=@Bibek', 'points=(5 points)']);
+  assert.deepEqual(kinds('todo: send it by 31 February'), ['keyword=todo:']);
+  assert.deepEqual(kinds('Decision: no @names here'), ['decision=Decision:']);
+  assert.deepEqual(kinds('We met by Friday #late 3pt'), []);
+  for (const line of ['', '  - [ ] @Asha a #b 2 pts, by tomorrow !low.', '• @आशा फोन by today', 'agreed : yes', '[x]', '@Asha']) assert.equal(pieces(line, MEETING).map(p => p.text).join(''), line);
+});
+
+test('the forecast divides what is left by the pace', () => {
+  const p = progress([{ date: '2026-12-01', notes: '[x 2026-12-03] a 6pt\n[ ] b 7pt' }], '2026-12-04');
+  assert.deepEqual(forecast(p, p.done), { pace: 2, more: 4, day: '2026-12-08' });
+  for (const [notes, today] of [['[ ] a', '2026-12-04'], ['[x] a', '2026-12-04'], ['[x] a\n[ ] b', '2026-12-01']]) { const q = progress([{ date: '2026-12-01', notes }], today); assert.equal(forecast(q, q.done), null); }
+  assert.equal(forecast(progress([], '2026-12-04'), 0), null);
+});
+
+test('the calendar file has the open actions with a date, in the form calendars expect', () => {
+  const file = calendar([{ id: 'm', title: 'Plan, part 1', date: MEETING, notes: `@Asha call; then write by 2026-12-30\n[x] @Asha old by 2026-12-30\n[ ] no date\n@आशा ${'लामो काम '.repeat(20)}by 2027-01-02` }], '20261227T000000Z');
+  assert.equal(file.match(/BEGIN:VEVENT/g).length, 2);
+  assert.match(file, /DTSTART;VALUE=DATE:20261230\r\nSUMMARY:Asha: Call\\; then write\r\nDESCRIPTION:From the meeting “Plan\\, part 1”\r\n/);
+  for (const row of file.split('\r\n')) assert.ok(Buffer.byteLength(row) <= 75, row);
+  assert.match(file.replace(/\r\n /g, ''), new RegExp(`${'लामो काम '.repeat(20).trim()}`));
+  assert.equal(new Set(file.match(/UID:.*/g)).size, 2);
 });

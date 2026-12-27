@@ -56,6 +56,32 @@ export function readLine(line, date) {
   return { kind: 'action', text: text[0].toUpperCase() + text.slice(1), owners, due, done, doneOn: (done && ticked) || null, points: points ? +(points[1] ?? points[2]) : 0, priority, tags };
 }
 
+/** Cuts a line into its parts, for the page that explains the rules. Together they are the line again. */
+export function pieces(line, date) {
+  const found = readLine(line, date), parts = [];
+  if (!found) return [{ text: line, kind: 'plain' }];
+  const [, start, , , rest] = line.match(LINE), body = line.length - rest.length, mark = (m, kind, from = body) => {
+    if (!m) return;
+    const space = m[0].length - m[0].trimStart().length;
+    parts.push({ from: from + m.index + space, to: from + m.index + m[0].length, kind });
+  };
+  if (found.kind === 'decision') mark(rest.match(/^\w+\s*:/), 'decision');
+  else {
+    if (body > start.length) mark(line.slice(start.length, body).trimEnd().match(/.+/), 'box', start.length);
+    mark(rest.match(/^(?:todo|to do|action)\s*:/i), 'keyword');
+    for (const m of rest.matchAll(/(?<=^|[\s(,])@[\p{L}][\p{L}\p{M}\p{N}_-]*/gu)) mark(m, 'owner');
+    for (const m of rest.matchAll(TAG)) mark(m, 'tag');
+    if (found.due) mark(rest.match(DUE), 'due');
+    if (found.points) mark(rest.match(POINTS), 'points');
+    if (found.priority) mark(rest.match(PRIORITY), 'priority');
+  }
+  parts.sort((a, b) => a.from - b.from);
+  const all = []; let at = 0;
+  for (const p of parts) { if (p.from > at) all.push({ text: line.slice(at, p.from), kind: 'plain' }); all.push({ text: line.slice(p.from, p.to), kind: p.kind }); at = p.to; }
+  if (at < line.length) all.push({ text: line.slice(at), kind: 'plain' });
+  return all;
+}
+
 export function readNotes(meeting) {
   const actions = [], decisions = [];
   meeting.notes.split('\n').forEach((line, index) => {
@@ -94,6 +120,28 @@ export function progress(meetings, today) {
     }
   }
   return { unit, total: sum(all), done: sum(all.filter(a => a.done)), unsized: unit === 'points' ? all.filter(a => !a.points).length : 0, days, people: group(a => a.owners), tags: group(a => a.tags) };
+}
+
+/** If the rest goes as fast as the work so far, when is it done? Null while there is nothing to go by. */
+export function forecast({ days }, done) {
+  const passed = days.length - 1, left = days.at(-1)?.left;
+  if (passed < 1 || !done || !left) return null;
+  const pace = done / passed, more = Math.ceil(left / pace - 1e-9);
+  return { pace, more, day: iso(Date.parse(days.at(-1).day) + more * DAY) };
+}
+
+/** The open actions that have a date, as a file that calendar programs can open. */
+export function calendar(meetings, stamp) {
+  const clean = t => t.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n'), bytes = new TextEncoder();
+  const fold = line => { // the format allows 75 bytes in a line, and a space continues it
+    const rows = ['']; let used = 0;
+    for (const c of line) { const n = bytes.encode(c).length; if (used + n > 74) { rows.push(' '); used = 1; } rows[rows.length - 1] += c; used += n; }
+    return rows.join('\r\n');
+  };
+  const events = meetings.flatMap(m => readNotes(m).actions.filter(a => a.due && !a.done).map(a => [
+    'BEGIN:VEVENT', `UID:${m.id}-${[...a.text + a.owners].reduce((h, c) => (h * 31 + c.codePointAt(0)) >>> 0, 7)}@meeting-suite`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${a.due.replaceAll('-', '')}`,
+    `SUMMARY:${clean(`${a.owners.length ? `${a.owners.join(', ')}: ` : ''}${a.text}`)}`, ...(m.title ? [`DESCRIPTION:${clean(`From the meeting “${m.title}”`)}`] : []), 'END:VEVENT']));
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Meeting Suite//EN', ...events.flat(), 'END:VCALENDAR'].map(fold).join('\r\n') + '\r\n';
 }
 
 export function summary(meeting) {

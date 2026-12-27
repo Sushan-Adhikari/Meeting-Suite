@@ -13,7 +13,7 @@
 <body>
 <header>
   <p class="brand"><img src="logo.svg" alt="" width="32" height="32"> Meeting Suite</p>
-  <nav><button id="showMeeting" aria-pressed="true">Meetings</button><button id="showOpen" aria-pressed="false">Everything to do</button><button id="showProgress" aria-pressed="false">Progress</button></nav>
+  <nav><button id="showMeeting" aria-pressed="true">Meetings</button><button id="showOpen" aria-pressed="false">Everything to do</button><button id="showProgress" aria-pressed="false">Progress</button><button id="showHow" aria-pressed="false">How it works</button></nav>
 </header>
 <div id="meetingView" class="layout">
   <aside>
@@ -36,13 +36,50 @@
     <h2>Decisions</h2><ul id="decisions"></ul>
   </section>
 </div>
-<main id="openView" class="open" hidden><h1>Everything to do</h1><div id="open-actions"></div></main>
+<main id="openView" class="open" hidden><h1>Everything to do</h1><div class="files"><button id="calendar" hidden>Save the dates for my calendar</button></div><div id="open-actions"></div></main>
 <main id="progressView" class="open" hidden>
   <h1>Progress</h1>
   <label class="scope">For <select id="scope"></select></label>
-  <p id="sofar"></p>
+  <p id="sofar"></p><p id="pace"></p>
   <figure id="burndown" hidden><figcaption id="burnTitle"></figcaption><div id="burnChart"></div></figure>
   <div class="halves"><section id="byPeople"></section><section id="byTags"></section></div>
+</main>
+<main id="howView" class="open how" hidden>
+  <h1>How it works</h1>
+  <p class="lead">After a meeting, somebody has to go through the notes and find out who promised what. Here the notes do it themselves. There is no AI model in it. It is a small set of rules, and you can see all of them at work.</p>
+
+  <h2>One line, taken apart</h2>
+  <label for="try">Change this line</label>
+  <input id="try" autocomplete="off" value="@Asha call the hall by Friday #event 3pt !high">
+  <p id="cut" class="cut"></p>
+  <p id="cut-says" role="status"></p>
+
+  <h2>Which lines count?</h2>
+  <ol class="ask"><li><b>Does it start with “Decision:”?</b><span>Yes: it is a decision</span></li><li><b>Is there an @name, a [ ] or “todo:”?</b><span>Yes: it is an action</span></li><li><b>None of these?</b><span>It stays a note</span></li></ol>
+  <div class="halves"><div><h3>Why rules</h3><p>The same line always gives the same result, in less than a thousandth of a second, without sending your notes anywhere. When something is missing, you can see why and correct the line.</p></div>
+  <div><h3>What they cost</h3><p>“Asha will call the hall” is a promise too, but no rule finds it. You have to write @Asha. A language model would find more, and would sometimes find things that nobody said.</p></div></div>
+
+  <h2>What day is “by Friday”?</h2>
+  <p>The days of the week are numbered from 0 for Sunday to 6 for Saturday. The rule counts from the day of the meeting, so a note keeps its meaning when you read it a month later:</p>
+  <math display="block"><mtext>days</mtext><mo>=</mo><mo stretchy="false">(</mo><mtext>wanted</mtext><mo>−</mo><mtext>meeting</mtext><mo>+</mo><mn>7</mn><mo stretchy="false">)</mo><mspace width="0.3em"/><mi>mod</mi><mspace width="0.3em"/><mn>7</mn></math>
+  <p class="pick"><label>Meeting on a <select id="from-day"></select></label><label>by <select id="to-day"></select></label></p>
+  <p id="day-says" role="status"></p>
+
+  <h2>The notes are the only copy</h2>
+  <ol class="round"><li><b>You type</b>or tick a box</li><li><b>One line changes</b>in the notes</li><li><b>All lines are read again</b>by the rules</li><li><b>The lists follow</b>actions, decisions, progress</li></ol>
+  <p>Ticking a box writes <code>[x 2026-12-27]</code> into its line. Nothing else is stored, so the list and the notes can never disagree. The 2025 version kept them apart, and lost ticks when the page was opened again.</p>
+
+  <h2>Who uses it for what</h2>
+  <svg class="cases" viewBox="0 0 560 330" role="img" aria-label="The person who writes takes notes, copies the summary and saves the dates. The team ticks actions. The person who leads looks at the progress."><rect class="system" x="150" y="8" width="260" height="314" rx="6"/><g class="who"><circle cx="50" cy="92" r="13"/><path d="M50 105V142M28 118H72M50 142L32 170M50 142L68 170M56 112"/><circle cx="510" cy="52" r="13"/><path d="M510 65V102M488 78H532M510 102L492 130M510 102L528 130"/><circle cx="510" cy="212" r="13"/><path d="M510 225V262M488 238H532M510 262L492 290M510 262L528 290"/></g><path class="uses" d="M82 122L178 52M82 122L178 164M82 122L178 220M478 88L382 108M478 88L382 52M478 248L382 164M478 248L382 276"/><g class="case"><rect x="178" y="30" width="204" height="42" rx="21"/><rect x="178" y="86" width="204" height="42" rx="21"/><rect x="178" y="142" width="204" height="42" rx="21"/><rect x="178" y="198" width="204" height="42" rx="21"/><rect x="178" y="254" width="204" height="42" rx="21"/></g><text x="280" y="56">Write notes</text><text x="280" y="112">Tick an action</text><text x="280" y="168">Copy the summary</text><text x="280" y="224">Save the dates</text><text x="280" y="280">Look at the progress</text><text x="50" y="194">Writer</text><text x="510" y="154">Team</text><text x="510" y="314">Leader</text></svg>
+
+  <h2>How much is left, and until when?</h2>
+  <p>On each day, the chart under Progress adds up the size of every action that was agreed by then and not yet ticked. If the rest goes as fast as the work so far, it takes</p>
+  <math display="block"><mtext>days to go</mtext><mo>=</mo><mfrac><mtext>left</mtext><mtext>pace</mtext></mfrac><mo>,</mo><mspace width="0.7em"/><mtext>pace</mtext><mo>=</mo><mfrac><mtext>done</mtext><mtext>days so far</mtext></mfrac></math>
+  <p id="pace-example"></p>
+  <p>This is only a straight line. It knows nothing about holidays, or about the hard part that everybody leaves for last.</p>
+
+  <h2>What could come next</h2>
+  <ul class="next"><li><b>Writing together.</b> Two people cannot edit the same notes yet. This needs a server, and a way to join two changes to one line.</li><li><b>More languages.</b> Names work in any script, but “by Friday” only works in English.</li><li><b>Suggestions.</b> A model could point at lines that sound like a promise, and leave the decision to you.</li></ul>
 </main>
 <p id="toast" role="status" hidden></p>
 <footer>Your notes stay in this browser. <a href="https://github.com/Sushan-Adhikari/Meeting-Suite">Code</a> by <a href="https://www.sushanadhikari.com.np/">Sushan Adhikari</a></footer>
